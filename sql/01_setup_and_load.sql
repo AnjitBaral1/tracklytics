@@ -8,9 +8,16 @@
 --     The runner uploads data/dataset.csv with the PUT statement below.
 --   Option B (Snowsight worksheet): PUT does not work in worksheets.
 --     1. Run the statements down to CREATE STAGE.
---     2. Upload data/dataset.csv to TRACKLYTICS.RAW.TRACKS_STAGE in Snowsight
+--     2. Give the blank first header cell a name (see "Header fix" below), then
+--        upload the file as dataset.csv to TRACKLYTICS.RAW.TRACKS_STAGE in Snowsight
 --        (see https://docs.snowflake.com/en/user-guide/data-load-local-file-system-stage-ui).
 --     3. Skip the PUT line and run the rest.
+--
+-- Header fix
+--   The first column of dataset.csv is the pandas row index and its header cell
+--   is empty. INFER_SCHEMA refuses that ("empty string in the header is not
+--   allowed"), so the runner uploads a copy whose header starts with row_index
+--   instead. No data values change. The column is then left out of the table.
 --
 -- Rules the runner relies on (scripts/run_sql.py)
 --   * every statement ends with ';' at the end of a line
@@ -39,7 +46,7 @@ CREATE OR REPLACE FILE FORMAT CSV_WITH_HEADER
 --   FIELD_OPTIONALLY_ENCLOSED_BY: track and album names can contain commas inside quotes.
 --   ESCAPE_UNENCLOSED_FIELD = NONE: treat a backslash in a name as plain text.
 --   ERROR_ON_COLUMN_COUNT_MISMATCH = FALSE: the file has one more column than the
---     table (the blank-named pandas index column, which we skip). Snowflake needs
+--     table (the pandas index column row_index, which we skip). Snowflake needs
 --     this set to FALSE when PARSE_HEADER and MATCH_BY_COLUMN_NAME are combined.
 
 -- ---------------------------------------------------------------------
@@ -48,7 +55,8 @@ CREATE OR REPLACE FILE FORMAT CSV_WITH_HEADER
 CREATE STAGE IF NOT EXISTS TRACKS_STAGE
   COMMENT = 'Internal stage for the Kaggle Spotify Tracks dataset.csv';
 
--- Runner only. It replaces file://data/dataset.csv with the full path on your machine.
+-- Runner only. It replaces file://data/dataset.csv with the path of the
+-- header-fixed copy it writes to data/load/dataset.csv.
 PUT file://data/dataset.csv @TRACKS_STAGE AUTO_COMPRESS = TRUE OVERWRITE = TRUE;
 
 -- output: stage_files
@@ -69,8 +77,8 @@ FROM TABLE(INFER_SCHEMA(
 -- 4. Create RAW_TRACKS from the detected columns
 -- ---------------------------------------------------------------------
 -- Two small changes to the detected schema:
---   * The first CSV column has a blank name (it is the pandas row index).
---     It carries no information, so it is left out of the table.
+--   * row_index (the pandas row index, see "Header fix" above) carries no
+--     information, so it is left out of the table.
 --   * Decimal columns are stored as FLOAT. Some audio features have tiny values
 --     written like 1.01e-06; a fixed-scale NUMBER(p,s) could round them to 0.
 --     Whole-number columns (popularity, key, ...) keep their NUMBER(p,0) type.
@@ -89,7 +97,7 @@ CREATE OR REPLACE TABLE RAW_TRACKS
         LOCATION    => '@TRACKLYTICS.RAW.TRACKS_STAGE',
         FILE_FORMAT => 'TRACKLYTICS.RAW.CSV_WITH_HEADER'
     ))
-    WHERE NULLIF(TRIM(COLUMN_NAME), '') IS NOT NULL
+    WHERE COLUMN_NAME <> 'row_index'
   );
 
 -- ---------------------------------------------------------------------

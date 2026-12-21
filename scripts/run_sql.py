@@ -30,6 +30,7 @@ ROOT = Path(__file__).resolve().parent.parent
 SQL_DIR = ROOT / "sql"
 OUT_DIR = ROOT / "outputs"
 DATA_FILE = ROOT / "data" / "dataset.csv"
+LOAD_FILE = ROOT / "data" / "load" / "dataset.csv"  # header-fixed copy that gets uploaded
 
 # Statements whose results are saved even without an '-- output:' line
 SAVE_KINDS = {"SELECT", "WITH", "CALL"}
@@ -97,12 +98,30 @@ def connect():
     return snowflake.connector.connect(**params)
 
 
+def write_load_file():
+    """Copy dataset.csv, naming the blank first header cell row_index.
+
+    The first column is the pandas row index and its header is empty, which
+    INFER_SCHEMA rejects. Only the header line changes; data rows are copied as-is.
+    """
+    if not DATA_FILE.exists():
+        sys.exit(f"{DATA_FILE} not found. Download dataset.csv first (see README).")
+    LOAD_FILE.parent.mkdir(exist_ok=True)
+    with open(DATA_FILE, encoding="utf-8", newline="") as src, \
+            open(LOAD_FILE, "w", encoding="utf-8", newline="") as dst:
+        header = src.readline()
+        if header.startswith(","):
+            header = "row_index" + header
+        dst.write(header)
+        for line in src:
+            dst.write(line)
+
+
 def prepare(statement):
-    """Swap the placeholder path in the PUT statement for the real data file."""
+    """Swap the placeholder path in the PUT statement for the header-fixed copy."""
     if first_keyword(statement) == "PUT" and PUT_PLACEHOLDER in statement:
-        if not DATA_FILE.exists():
-            sys.exit(f"{DATA_FILE} not found. Download dataset.csv first (see README).")
-        statement = statement.replace(PUT_PLACEHOLDER, f"'file://{DATA_FILE.as_posix()}'")
+        write_load_file()
+        statement = statement.replace(PUT_PLACEHOLDER, f"'file://{LOAD_FILE.as_posix()}'")
     return statement
 
 
