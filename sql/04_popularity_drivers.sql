@@ -170,7 +170,7 @@ ORDER BY rank;
 -- Artist can only help when the hidden song's artist also has songs in the 80%.
 -- This scores artist on just those songs, and genre on the same songs, so the
 -- two are compared on equal terms.
--- output: artist_seen_only
+CREATE OR REPLACE TABLE ARTIST_SEEN_ONLY AS
 WITH train_artist AS (
     SELECT DISTINCT level AS artist
     FROM FACTOR_LEVELS
@@ -205,5 +205,9 @@ SELECT
     ROUND(1 - SUM(POWER(popularity - guess, 2))
             / SUM(POWER(popularity - test_mean, 2)), 4)            AS share_explained
 FROM guesses
-GROUP BY factor
+GROUP BY factor;
+
+-- output: artist_seen_only
+SELECT *
+FROM ARTIST_SEEN_ONLY
 ORDER BY share_explained DESC;

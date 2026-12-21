@@ -1,8 +1,8 @@
 """
 Tracklytics dashboard (Streamlit in Snowflake).
 
-Reads the tables and views built by sql/02 ... sql/05 in TRACKLYTICS.ANALYTICS.
-Nothing on this page is hard-coded: every number and the verdict come from queries.
+Reads the tables and views built by sql/02 ... sql/06 in TRACKLYTICS.ANALYTICS.
+Nothing on this page is hard-coded: every number comes from a query.
 Deploy steps are in the README.
 """
 
@@ -13,6 +13,12 @@ from snowflake.snowpark.context import get_active_session
 
 SCHEMA = "TRACKLYTICS.ANALYTICS"
 session = get_active_session()
+
+# One colour per kind of factor, used on every chart
+GROUP_COLOURS = alt.Scale(
+    domain=["Genre", "Who made it", "Sound", "Lyrics", "Music theory"],
+    range=["#1DB954", "#2E77D0", "#9AA0A6", "#E8A33D", "#C77DBA"],
+)
 
 
 @st.cache_data
@@ -38,111 +44,162 @@ def show_chart(chart, where=st):
 
 
 def pct(value):
-    return f"{float(value):.1%}"
+    return f"{float(value):.0%}"
+
+
+def nice(name):
+    """'duration_min' -> 'Duration (min)', 'explicit_lyrics' -> 'Explicit lyrics'."""
+    name = name.lower().replace("duration_min", "duration (min)").replace("_share", "")
+    return name.replace("_", " ").capitalize()
 
 
 # ---------------------------------------------------------------------
-# Headline: question, hypothesis, verdict
+# Data
+# ---------------------------------------------------------------------
+quality = query(f"SELECT metric, value FROM {SCHEMA}.DATA_QUALITY")
+quality = dict(zip(quality["METRIC"], quality["VALUE"]))
+leaderboard = query(f"SELECT * FROM {SCHEMA}.DRIVER_LEADERBOARD ORDER BY rank")
+leaderboard["FACTOR_LABEL"] = leaderboard["FACTOR"].map(nice)
+artist_seen = query(f"SELECT * FROM {SCHEMA}.ARTIST_SEEN_ONLY")
+artist_seen = dict(zip(artist_seen["FACTOR"], artist_seen["SHARE_EXPLAINED"]))
+artist_seen_tracks = int(query(f"SELECT MAX(test_tracks) AS N FROM {SCHEMA}.ARTIST_SEEN_ONLY")["N"][0])
+
+# ---------------------------------------------------------------------
+# Headline
 # ---------------------------------------------------------------------
 st.title("Tracklytics: what makes a Spotify track popular?")
+
+first, second = leaderboard.iloc[0], leaderboard.iloc[1]
+best_sound = leaderboard[leaderboard["FACTOR_GROUP"] == "Sound"].iloc[0]
 st.markdown(
-    "**Question:** Is a track's popularity driven more by how it *sounds* or by its *genre*?\n\n"
-    "**Hypothesis:** Sound matters more. High-energy, danceable tracks are more popular "
-    "regardless of genre."
+    f"Across **{int(quality['rows_out_clean_tracks']):,} songs**, the two factors that tell you "
+    f"the most about a track's popularity are **{first['FACTOR_LABEL'].lower()}** "
+    f"({pct(first['SHARE_EXPLAINED'])} of the variation) and "
+    f"**{second['FACTOR_LABEL'].lower()}** ({pct(second['SHARE_EXPLAINED'])}). "
+    f"The best single sound feature, {best_sound['FACTOR_LABEL'].lower()}, "
+    f"explains {pct(best_sound['SHARE_EXPLAINED'])}."
 )
 
-verdict = query(f"SELECT * FROM {SCHEMA}.VERDICT").iloc[0]
-st.subheader(f"Verdict: {verdict['VERDICT']} ({int(verdict['CHECKS_PASSED'])} of 3 checks passed)")
+a, b, c = st.columns(3)
+a.metric("Songs analysed", f"{int(quality['rows_out_clean_tracks']):,}")
+b.metric("A 'hit' is popularity of", f"{int(quality['hit_cutoff_popularity'])}+ / 100")
+c.metric("Duplicates removed", f"{int(quality['total_duplicate_rows_removed']):,}")
 
-
-def check_line(passed, text):
-    return ("✅ " if passed else "❌ ") + text
-
-
+# ---------------------------------------------------------------------
+# 1. Leaderboard
+# ---------------------------------------------------------------------
+st.header("1. Which single factor tells you the most?")
 st.markdown(
-    "\n".join([
-        "- " + check_line(
-            verdict["CHECK1_PATTERN_HOLDS_IN_MOST_GENRES"],
-            f"Within genres, the more energetic + danceable half was more popular in "
-            f"{int(verdict['GENRES_HIGH_MORE_POPULAR'])} of {int(verdict['GENRES_TESTED'])} genres "
-            f"({pct(verdict['WITHIN_GENRE_SHARE'])}; needed at least two thirds).",
-        ),
-        "- " + check_line(
-            verdict["CHECK2_SOUND_EXPLAINS_MORE_VARIANCE"],
-            f"Sound buckets explain {pct(verdict['VARIANCE_SHARE_SOUND'])} of the variance in "
-            f"popularity; genre labels explain {pct(verdict['VARIANCE_SHARE_GENRE'])}.",
-        ),
-        "- " + check_line(
-            verdict["CHECK3_GENRE_ADDS_LITTLE_TO_SOUND"],
-            f"Sound-only model AUC {float(verdict['AUC_SOUND']):.3f}; adding genre changes it by "
-            f"{float(verdict['AUC_ADDED_BY_GENRE']):+.3f} (needed AUC > 0.60 and a gain under 0.02).",
-        ),
-    ])
+    "For each factor, the average popularity of every value was learned from 80% of the "
+    "songs, then used to guess the popularity of the other 20%. The bar shows how much of "
+    "the variation in popularity those guesses explain (0% = no better than guessing the average)."
+)
+bars = alt.Chart(leaderboard).mark_bar().encode(
+    x=alt.X("SHARE_EXPLAINED:Q", title="Share of popularity explained (unseen songs)",
+            axis=alt.Axis(format="%")),
+    y=alt.Y("FACTOR_LABEL:N", sort="-x", title=None),
+    color=alt.Color("FACTOR_GROUP:N", title="Kind of factor", scale=GROUP_COLOURS),
+    tooltip=["FACTOR_LABEL", "FACTOR_GROUP",
+             alt.Tooltip("SHARE_EXPLAINED:Q", format=".1%"), "LEVELS_IN_TRAIN"],
+)
+show_chart(bars)
+artist_row = leaderboard[leaderboard["FACTOR"] == "artist"].iloc[0]
+st.caption(
+    f"Artist can only help when the artist has other songs to learn from. That was true for "
+    f"{pct(artist_row['LEVEL_SEEN_SHARE'])} of the unseen songs. On just those "
+    f"{artist_seen_tracks:,} songs, artist explains {pct(artist_seen['artist'])} "
+    f"and genre {pct(artist_seen['genre'])}."
 )
 
 # ---------------------------------------------------------------------
-# Chart: audio features for hits vs non-hits
+# 2. Inside the same genre
 # ---------------------------------------------------------------------
-st.header("How hits sound compared with non-hits")
-features = query(f"SELECT * FROM {SCHEMA}.FEATURE_HIT_COMPARISON")
-# Only the features measured on a 0-1 scale share one axis; the table shows all of them.
-zero_to_one = ["danceability", "energy", "valence", "acousticness",
-               "instrumentalness", "liveness", "speechiness"]
-small = features[features["FEATURE"].isin(zero_to_one)]
-long = small.melt(id_vars="FEATURE", value_vars=["AVG_HITS", "AVG_NON_HITS"],
-                  var_name="GROUP", value_name="AVERAGE")
-long["GROUP"] = long["GROUP"].map({"AVG_HITS": "Hits", "AVG_NON_HITS": "Non-hits"})
+st.header("2. Inside the same genre, what do the top tracks share?")
+st.markdown(
+    "In each genre, the top 20% by popularity were compared with the rest of that genre. "
+    "The bar shows in what share of genres the top tracks had **more** of each feature. "
+    "50% is what a coin flip would give."
+)
+within = query(f"SELECT * FROM {SCHEMA}.GENRE_HIT_SUMMARY")
+within["FEATURE_LABEL"] = within["FEATURE"].map(nice)
+within_bars = alt.Chart(within).mark_bar().encode(
+    x=alt.X("SHARE_HITS_HIGHER:Q", title="Share of genres where top tracks have more of it",
+            axis=alt.Axis(format="%"), scale=alt.Scale(domain=[0, 1])),
+    y=alt.Y("FEATURE_LABEL:N", sort="-x", title=None),
+    color=alt.Color("PATTERN:N", title=None, scale=alt.Scale(
+        domain=["hits higher in most genres", "no consistent pattern", "hits lower in most genres"],
+        range=["#1DB954", "#9AA0A6", "#E06C5A"])),
+    tooltip=["FEATURE_LABEL", "GENRES_HITS_HIGHER", "GENRES_TESTED",
+             alt.Tooltip("SHARE_HITS_HIGHER:Q", format=".0%"), "MEDIAN_GAP_IN_SD", "PATTERN"],
+)
+half = alt.Chart(pd.DataFrame({"x": [0.5]})).mark_rule(strokeDash=[4, 4], color="#666").encode(x="x:Q")
+show_chart(within_bars + half)
+consistent = within[within["PATTERN"] != "no consistent pattern"]
+gap_note = ""
+if len(consistent):
+    gaps = consistent["MEDIAN_GAP_IN_SD"].abs()
+    gap_note = (f" Even the consistent patterns are small: in a typical genre the gap between top "
+                f"tracks and the rest is {gaps.min():.2f} to {gaps.max():.2f} standard deviations "
+                f"(about 0.2 is usually called small).")
+st.caption(
+    "A pattern counts as consistent when a split that uneven would happen less than 5% of the "
+    "time by chance (sign test)." + gap_note
+)
 
-lines = alt.Chart(small).mark_rule(color="#bbbbbb").encode(
-    y=alt.Y("FEATURE:N", title=None), x="AVG_NON_HITS:Q", x2="AVG_HITS:Q")
-dots = alt.Chart(long).mark_circle(size=140).encode(
-    y=alt.Y("FEATURE:N", title=None),
-    x=alt.X("AVERAGE:Q", title="Average value (0 to 1)"),
-    color=alt.Color("GROUP:N", title=None),
-    tooltip=["FEATURE", "GROUP", alt.Tooltip("AVERAGE:Q", format=".3f")])
-show_chart(lines + dots)
-st.dataframe(features.sort_values("DIFFERENCE_IN_SD", key=abs, ascending=False))
-
 # ---------------------------------------------------------------------
-# Chart: top genres by hit rate
+# 3. Genres
 # ---------------------------------------------------------------------
-st.header("Genres with the highest hit rate")
-genres = query(f"SELECT * FROM {SCHEMA}.GENRE_STATS ORDER BY HIT_RATE DESC LIMIT 20")
-genre_chart = alt.Chart(genres).mark_bar().encode(
-    x=alt.X("HIT_RATE:Q", title="Share of tracks that are hits", axis=alt.Axis(format="%")),
+st.header("3. Genres with the highest hit rate")
+genres = query(f"SELECT * FROM {SCHEMA}.GENRE_STATS ORDER BY hit_rate DESC LIMIT 20")
+genre_chart = alt.Chart(genres).mark_bar(color="#1DB954").encode(
+    x=alt.X("HIT_RATE:Q", title="Share of the genre's tracks that are hits", axis=alt.Axis(format="%")),
     y=alt.Y("TRACK_GENRE:N", sort="-x", title=None),
     tooltip=["TRACK_GENRE", "TRACKS", "AVG_POPULARITY", alt.Tooltip("HIT_RATE:Q", format=".1%")])
 show_chart(genre_chart)
-st.caption("Genres with at least 100 tracks. A track listed under several genres counts in each.")
+st.caption("Hit = popularity in the top 20% of all songs. A track listed under several genres counts in each.")
 
 # ---------------------------------------------------------------------
-# Chart: feature importance for both models, side by side
+# 4. One model with every factor
 # ---------------------------------------------------------------------
-st.header("What each model relies on")
-importance = query(f"SELECT * FROM {SCHEMA}.FEATURE_IMPORTANCE")
-left, right = st.columns(2)
-for column, model in [(left, "SOUND_MODEL"), (right, "SOUND_GENRE_MODEL")]:
-    top = importance[importance["MODEL_NAME"] == model].nlargest(10, "SCORE")
-    chart = alt.Chart(top).mark_bar().encode(
-        x=alt.X("SCORE:Q", title="Importance"),
-        y=alt.Y("FEATURE:N", sort="-x", title=None),
-        tooltip=["FEATURE", alt.Tooltip("SCORE:Q", format=".3f")])
-    column.subheader(model.replace("_", " ").title())
-    show_chart(chart, column)
+st.header("4. Putting it together: predicting hits")
+metrics = query(f"SELECT * FROM {SCHEMA}.MODEL_METRICS")
+model = metrics[metrics["MODEL_NAME"] == "HIT_MODEL"].iloc[0]
+st.markdown(
+    "A Snowflake ML classification model learned from 80% of the songs, using genre, explicit "
+    "lyrics and every audio feature (not the artist name), and was tested on the other 20%."
+)
+m1, m2, m3 = st.columns(3)
+m1.metric("Real hits it found", pct(model["RECALL_HIT"]))
+m2.metric("Its 'hit' calls that were right", pct(model["PRECISION_HIT"]))
+m3.metric("Ranking score (AUC)", f"{float(model['AUC']):.2f}", help="0.5 = guessing, 1.0 = perfect")
 
-# ---------------------------------------------------------------------
-# Table: model metrics vs the baseline
-# ---------------------------------------------------------------------
-st.header("Model results on the test set")
-metrics = query(f"""
-    SELECT model_name, accuracy, baseline_accuracy, accuracy_vs_baseline,
-           precision_hit, recall_hit, f1_hit, auc, test_rows
-    FROM {SCHEMA}.MODEL_METRICS
-    ORDER BY CASE model_name WHEN 'BASELINE_ALWAYS_NOT_HIT' THEN 1
-                             WHEN 'SOUND_MODEL' THEN 2 ELSE 3 END
-""")
+importance = query(f"SELECT * FROM {SCHEMA}.FEATURE_IMPORTANCE ORDER BY score DESC")
+importance["FEATURE_LABEL"] = importance["FEATURE"].map(nice)
+importance["FACTOR_GROUP"] = importance["FEATURE"].str.lower().map(
+    lambda f: "Genre" if f == "track_genre" else "Lyrics" if f == "explicit_lyrics"
+    else "Music theory" if f in ("mode", "musical_key", "time_signature") else "Sound")
+imp_chart = alt.Chart(importance).mark_bar().encode(
+    x=alt.X("SCORE:Q", title="How much the model relies on it"),
+    y=alt.Y("FEATURE_LABEL:N", sort="-x", title=None),
+    color=alt.Color("FACTOR_GROUP:N", title="Kind of factor", scale=GROUP_COLOURS),
+    tooltip=["FEATURE_LABEL", alt.Tooltip("SCORE:Q", format=".3f")])
+show_chart(imp_chart)
 st.dataframe(metrics)
 st.caption(
     "The baseline always predicts 'not a hit', so its accuracy equals the share of non-hits. "
-    "A useful model must beat it. Precision, recall and F1 are for the hit class; AUC 0.5 = guessing."
+    "Precision, recall and F1 are for the hit class."
 )
+
+# ---------------------------------------------------------------------
+# Limits
+# ---------------------------------------------------------------------
+with st.expander("What this can and cannot tell you"):
+    st.markdown(
+        "- **Patterns, not causes.** Genre and artist go with popularity; that does not mean "
+        "changing them would change it.\n"
+        "- **Genre stands for more than style.** A genre's hit rate also reflects its audience "
+        "size, language and market (for example pop-film).\n"
+        "- **The dataset was sampled by genre** (1,000 tracks each), so genre results partly "
+        "reflect how the tracks were chosen.\n"
+        "- **Spotify's popularity score favours recent plays**, so it is a snapshot in time."
+    )

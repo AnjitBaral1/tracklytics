@@ -1,0 +1,2 @@
+created_on,name,database_name,schema_name,title,comment,owner,query_warehouse,url_id,owner_role_type,idle_auto_shutdown_time_seconds,scheduled_tasks,artifact_repositories
+2026-12-21 11:00:50.424000-08:00,TRACKLYTICS_DASHBOARD,TRACKLYTICS,ANALYTICS,Tracklytics,,SYSADMIN,COMPUTE_WH,vdr7qnnjyczotfept6er,ROLE,,,[]

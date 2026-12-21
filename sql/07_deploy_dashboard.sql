@@ -1,9 +1,9 @@
 -- =====================================================================
--- Tracklytics | 06_deploy_dashboard.sql
--- Phase 7: deploy app/streamlit_app.py as a Streamlit in Snowflake app.
--- Run after 01-05 (the app reads tables they create).
+-- Tracklytics | 07_deploy_dashboard.sql
+-- Phase 8: deploy app/streamlit_app.py as a Streamlit in Snowflake app.
+-- Run after 01-06 (the app reads tables they create).
 --
---   python scripts/run_sql.py 06_deploy_dashboard.sql
+--   python scripts/run_sql.py 07_deploy_dashboard.sql
 --
 -- The runner swaps 'file://app/...' for the full path on your machine.
 -- Without the runner, use the Snowsight steps in the README instead.
