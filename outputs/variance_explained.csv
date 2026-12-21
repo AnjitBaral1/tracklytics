@@ -1,0 +1,4 @@
+GROUPING_NAME,DESCRIPTION,GROUPS,SHARE_EXPLAINED,CHANCE_LEVEL,SHARE_ABOVE_CHANCE
+genre,Genre label,114,0.3788326430113468,0.001157,0.37767564301134676
+sound_6_features,"Energy, danceability, valence, acousticness, loudness, speechiness (3 levels each)",707,0.07445561594022468,0.007226,0.06722961594022468
+sound_3_features,Energy x danceability x valence (5 levels each),125,0.03834730822155654,0.001269,0.03707830822155654

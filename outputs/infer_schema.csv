@@ -1,0 +1,22 @@
+COLUMN_NAME,TYPE,NULLABLE,EXPRESSION,FILENAMES,ORDER_ID
+row_index,"NUMBER(6, 0)",True,"$1::NUMBER(6, 0)",dataset.csv.gz,0
+track_id,TEXT,True,$2::TEXT,dataset.csv.gz,1
+artists,TEXT,True,$3::TEXT,dataset.csv.gz,2
+album_name,TEXT,True,$4::TEXT,dataset.csv.gz,3
+track_name,TEXT,True,$5::TEXT,dataset.csv.gz,4
+popularity,"NUMBER(3, 0)",True,"$6::NUMBER(3, 0)",dataset.csv.gz,5
+duration_ms,"NUMBER(7, 0)",True,"$7::NUMBER(7, 0)",dataset.csv.gz,6
+explicit,BOOLEAN,True,$8::BOOLEAN,dataset.csv.gz,7
+danceability,"NUMBER(5, 4)",True,"$9::NUMBER(5, 4)",dataset.csv.gz,8
+energy,TEXT,True,$10::TEXT,dataset.csv.gz,9
+key,"NUMBER(2, 0)",True,"$11::NUMBER(2, 0)",dataset.csv.gz,10
+loudness,"NUMBER(5, 3)",True,"$12::NUMBER(5, 3)",dataset.csv.gz,11
+mode,"NUMBER(1, 0)",True,"$13::NUMBER(1, 0)",dataset.csv.gz,12
+speechiness,"NUMBER(5, 4)",True,"$14::NUMBER(5, 4)",dataset.csv.gz,13
+acousticness,TEXT,True,$15::TEXT,dataset.csv.gz,14
+instrumentalness,REAL,True,$16::REAL,dataset.csv.gz,15
+liveness,"NUMBER(6, 5)",True,"$17::NUMBER(6, 5)",dataset.csv.gz,16
+valence,TEXT,True,$18::TEXT,dataset.csv.gz,17
+tempo,"NUMBER(6, 3)",True,"$19::NUMBER(6, 3)",dataset.csv.gz,18
+time_signature,"NUMBER(1, 0)",True,"$20::NUMBER(1, 0)",dataset.csv.gz,19
+track_genre,TEXT,True,$21::TEXT,dataset.csv.gz,20

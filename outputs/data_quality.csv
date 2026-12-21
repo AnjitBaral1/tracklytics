@@ -1,0 +1,12 @@
+STEP,METRIC,VALUE,NOTE
+1,rows_in,114000.0000,Rows loaded into RAW.RAW_TRACKS
+2,dropped_missing_key_field,1.0000,At least one column used by the analysis is NULL
+3,dropped_popularity_zero,16019.0000,"popularity = 0 (likely removed, duplicate or unplayed uploads)"
+4,duplicate_track_genre_rows_removed,274.0000,"Same (track_id, track_genre) pair listed more than once"
+5,rows_out_tracks_by_genre,97706.0000,Rows in ANALYTICS.TRACKS_BY_GENRE
+6,extra_genre_rows_collapsed,17313.0000,Same track_id under more than one genre; CLEAN_TRACKS keeps one row
+7,total_duplicate_rows_removed,17587.0000,Step 4 + step 6: all rows removed because the track_id was already kept
+8,rows_out_clean_tracks,80393.0000,Rows in ANALYTICS.CLEAN_TRACKS (one per track_id)
+9,hit_cutoff_popularity,55.0000,IS_HIT = 1 when popularity >= this value (top 20% by PERCENT_RANK)
+10,hit_tracks,15340.0000,Tracks in CLEAN_TRACKS with IS_HIT = 1
+11,hit_rate,0.1908,Share of CLEAN_TRACKS that are hits

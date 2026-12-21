@@ -1,0 +1,2 @@
+file,status,rows_parsed,rows_loaded,error_limit,errors_seen,first_error,first_error_line,first_error_character,first_error_column_name
+tracks_stage/dataset.csv.gz,LOADED,114000,114000,1,0,,,,
