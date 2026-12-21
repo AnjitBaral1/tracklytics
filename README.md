@@ -125,8 +125,11 @@ skip the `PUT` line, and save results by hand.
 Newer Snowflake accounts create apps on the container runtime by default, which needs a compute
 pool; the deploy script sets `RUNTIME_NAME = 'SYSTEM$WAREHOUSE_RUNTIME'` to avoid that.
 
+**The first start is slow.** After a deploy the page can sit on "Starting…" (Step 4 of 6,
+"Waiting for response from server") for several minutes while Snowflake installs the packages.
+Leave it open; later visits start much faster.
+
 ![Dashboard screenshot](docs/dashboard.png)
-<!-- TODO: add a screenshot of the running dashboard at docs/dashboard.png -->
 
 ### 5. Write up
 
@@ -156,7 +159,7 @@ signal.
 | Step | Status |
 |---|---|
 | `sql/01` … `sql/05` | **Run on Snowflake** (2026-12-20) with `scripts/run_sql.py`; every result is in `outputs/`. |
-| `sql/06` dashboard deploy | **Run**: app created as `TRACKLYTICS.ANALYTICS.TRACKLYTICS_DASHBOARD` (warehouse runtime). **Not yet seen working:** on 2026-12-20 the Snowsight page stayed on "Starting…" for several minutes across three deploys, so no screenshot yet. The same code rendered without errors locally in Streamlit's test harness. |
+| `sql/06` dashboard deploy | **Run**: app created as `TRACKLYTICS.ANALYTICS.TRACKLYTICS_DASHBOARD` (warehouse runtime). Checked running in Snowsight on 2026-12-20; every chart and table rendered (screenshot above). |
 | Not done | Re-running with popularity = 0 rows kept (see Limitations in FINDINGS.md). |
 
 ## Tools
