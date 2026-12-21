@@ -11,18 +11,18 @@ genre, because algorithmic playlists and short-form video favour upbeat songs.
 what listeners discover. The project is built so the hypothesis **can be proven wrong**, and it
 reports whatever the data shows.
 
-> **Status:** all code is written, but nothing has been run against Snowflake yet, so `outputs/`
-> is empty and [FINDINGS.md](FINDINGS.md) contains `TODO: run and fill in` placeholders.
-> See [What has and has not been run](#what-has-and-has-not-been-run).
+> **Result: the hypothesis is not supported.** Genre explains far more of a track's popularity
+> than how it sounds. Details in [FINDINGS.md](FINDINGS.md).
 
 ---
 
 ## Dataset
 
 [Spotify Tracks Dataset](https://www.kaggle.com/datasets/maharshipandya/-spotify-tracks-dataset)
-by Maharshi Pandya on Kaggle: one CSV (`dataset.csv`, about 114,000 rows, 125 genres) with
-popularity (0–100), genre, and Spotify audio features such as danceability, energy, valence and
-tempo.
+by Maharshi Pandya on Kaggle: one CSV (`dataset.csv`) with popularity (0–100), genre, and
+Spotify audio features such as danceability, energy, valence and tempo. The file loaded here has
+114,000 rows across 114 genres, 1,000 per genre (`outputs/raw_genre_summary.csv`); the Kaggle page
+says 125 genres.
 
 The CSV is **not** in this repo. To get it:
 
@@ -43,7 +43,7 @@ The CSV is **not** in this repo. To get it:
 | 4 Explore | [sql/03_explore.sql](sql/03_explore.sql) | Popularity and hit rate by genre, hits vs non-hits, correlations, explicit vs not |
 | 5 Test | [sql/04_genre_vs_sound.sql](sql/04_genre_vs_sound.sql) | Within-genre median split; variance explained by genre vs sound |
 | 6 Model | [sql/05_classification_model.sql](sql/05_classification_model.sql) | Two `SNOWFLAKE.ML.CLASSIFICATION` models (sound only, sound + genre), test-set metrics vs a baseline, verdict |
-| 7 Dashboard | [app/streamlit_app.py](app/streamlit_app.py) | Streamlit in Snowflake app |
+| 7 Dashboard | [app/streamlit_app.py](app/streamlit_app.py), [sql/06_deploy_dashboard.sql](sql/06_deploy_dashboard.sql) | Streamlit in Snowflake app and its deploy script |
 | 8 Runner | [scripts/run_sql.py](scripts/run_sql.py) | Runs the SQL in order and saves every result to `outputs/` |
 
 Three independent checks decide the verdict (thresholds fixed before running anything):
@@ -88,8 +88,13 @@ python scripts/run_sql.py --dry-run
 python scripts/run_sql.py
 ```
 
-This runs `sql/01` … `sql/05` in order, uploads `data/dataset.csv` with `PUT`, writes each result
-to `outputs/<name>.csv`, and prints a summary with the headline numbers. It stops at the first
+This runs `sql/01` … `sql/06` in order, uploads `data/dataset.csv` with `PUT`, writes each result
+to `outputs/<name>.csv`, deploys the dashboard, and prints a summary with the headline numbers.
+
+The first column of `dataset.csv` (the pandas row index) has an empty header, which
+`INFER_SCHEMA` rejects. The runner therefore uploads a copy, `data/load/dataset.csv`, whose
+first header cell is `row_index`; no data values change and that column is left out of the
+table. It stops at the first
 error. To run one phase again:
 
 ```bash
@@ -106,13 +111,19 @@ skip the `PUT` line, and save results by hand.
 
 ### 4. Deploy the dashboard
 
+`python scripts/run_sql.py` already deploys it with [sql/06_deploy_dashboard.sql](sql/06_deploy_dashboard.sql)
+(app `TRACKLYTICS.ANALYTICS.TRACKLYTICS_DASHBOARD`). To do it by hand instead:
+
 1. Run phases 1–6 first (the app reads tables they create).
 2. In Snowsight, go to **Projects » Streamlit » + Streamlit App**.
-3. Name it `Tracklytics`, choose database `TRACKLYTICS`, schema `ANALYTICS`, and your warehouse.
-4. Replace the example code with the contents of [app/streamlit_app.py](app/streamlit_app.py)
+3. Name it `Tracklytics`, choose database `TRACKLYTICS`, schema `ANALYTICS`, your warehouse,
+   and the **warehouse** runtime.
+4. Replace the example code with the contents of [app/streamlit_app.py](app/streamlit_app.py),
+   add `altair` in the package picker (or use [app/environment.yml](app/environment.yml)),
    and click **Run**.
 
-The app uses only `streamlit`, `pandas` and `altair`, which Streamlit in Snowflake provides.
+Newer Snowflake accounts create apps on the container runtime by default, which needs a compute
+pool; the deploy script sets `RUNTIME_NAME = 'SYSTEM$WAREHOUSE_RUNTIME'` to avoid that.
 
 ![Dashboard screenshot](docs/dashboard.png)
 <!-- TODO: add a screenshot of the running dashboard at docs/dashboard.png -->
@@ -123,19 +134,30 @@ Fill in [FINDINGS.md](FINDINGS.md) using only values from `outputs/`.
 
 ## Results
 
-See **[FINDINGS.md](FINDINGS.md)**. TODO: run and fill in a two-line summary of the verdict here.
+Verdict: **NOT SUPPORTED** (0 of 3 checks passed). Full write-up: **[FINDINGS.md](FINDINGS.md)**.
+
+| | Result | Source (`outputs/`) |
+|---|---|---|
+| Rows loaded | 114,000 | `data_quality.csv` |
+| Duplicate rows removed | 17,587 | `data_quality.csv` |
+| Unique tracks analysed | 80,393 | `data_quality.csv` |
+| Hit cutoff | popularity ≥ 55 | `hit_cutoff.csv` |
+| Within genres: energetic + danceable half more popular | 52 of 114 genres | `within_genre_summary.csv` |
+| Popularity variance explained: genre vs sound | 0.3788 vs 0.0383 | `variance_explained.csv` |
+| Sound-only model: accuracy vs baseline | 0.8089 vs 0.8085 (recall 0.0258) | `model_metrics.csv` |
+| Sound + genre model: accuracy vs baseline | 0.8562 vs 0.8085 (recall 0.4439, AUC 0.8867) | `model_metrics.csv` |
+| Top feature of the best model | track_genre | `feature_importance_top3.csv` |
+
+High-energy, danceable tracks were not more popular across genres; genre carried most of the
+signal.
 
 ## What has and has not been run
 
 | Step | Status |
 |---|---|
-| `sql/01` … `sql/05` on Snowflake | **Not run.** No Snowflake credentials or `dataset.csv` were available where this was written. |
-| `outputs/` | **Empty** until the runner is executed. |
-| `scripts/run_sql.py --dry-run` | Run: all 5 files split into 76 statements as intended. |
-| SQL syntax | Every statement parses with the `sqlglot` Snowflake parser (the ML-specific statements are not checked by it). |
-| Logic of `sql/02`–`04` and the metric/verdict SQL in `sql/05` | Run on **synthetic** data in DuckDB, not Snowflake: the tests detected a planted sound effect, and also rejected it when only a genre effect was planted; accuracy/precision/recall/AUC matched a brute-force Python check. None of those synthetic numbers appear anywhere in this repo. |
-| Model training, `PREDICT`, `SHOW_*` methods | **Not run** (Snowflake only). |
-| Dashboard | Rendered without errors in Streamlit's test harness against the synthetic tables; **not** deployed to Snowflake. |
+| `sql/01` … `sql/05` | **Run on Snowflake** (2026-12-20) with `scripts/run_sql.py`; every result is in `outputs/`. |
+| `sql/06` dashboard deploy | **Run**: app created as `TRACKLYTICS.ANALYTICS.TRACKLYTICS_DASHBOARD`. |
+| Not done | Re-running with popularity = 0 rows kept (see Limitations in FINDINGS.md). |
 
 ## Tools
 
