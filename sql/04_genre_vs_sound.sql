@@ -20,8 +20,9 @@
 --     genre             : ~114 groups (the genre labels)
 --     sound_3_features  : 125 groups = 5 energy levels x 5 danceability levels x 5 valence levels
 --                         (about as many groups as genres, so it is a fair comparison)
---     sound_6_features  : 729 groups = 3 levels each of energy, danceability, valence,
---                         acousticness, loudness and speechiness
+--     sound_6_features  : up to 729 groups (3 x 3 x 3 x 3 x 3 x 3) = 3 levels each of energy,
+--                         danceability, valence, acousticness, loudness and speechiness;
+--                         combinations with no tracks are not counted
 --   More groups always explain a little more by luck alone, so we also show
 --   chance_level = (groups - 1) / (rows - 1), the share you would expect from
 --   random groups of the same number. Compare share_above_chance.

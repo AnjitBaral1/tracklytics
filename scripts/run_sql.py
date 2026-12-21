@@ -122,6 +122,9 @@ def prepare(statement):
     if first_keyword(statement) == "PUT" and PUT_PLACEHOLDER in statement:
         write_load_file()
         statement = statement.replace(PUT_PLACEHOLDER, f"'file://{LOAD_FILE.as_posix()}'")
+    # 06_deploy_dashboard.sql uploads files from app/ with relative paths
+    if first_keyword(statement) == "PUT" and "'file://app/" in statement:
+        statement = statement.replace("'file://app/", f"'file://{(ROOT / 'app').as_posix()}/")
     return statement
 
 
