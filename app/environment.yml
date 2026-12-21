@@ -1,11 +1,9 @@
 # Packages for the Streamlit in Snowflake app (warehouse runtime).
-# Only the Snowflake Anaconda channel is allowed.
+# Only the Snowflake Anaconda channel is allowed. Python and Streamlit come
+# from Snowflake's defaults; these are the extra packages the app imports.
 name: tracklytics-dashboard
 channels:
   - snowflake
 dependencies:
-  - python=3.11
-  - streamlit=1.50.0
-  - pandas=2.*
+  - pandas
   - altair
-  - snowflake-snowpark-python

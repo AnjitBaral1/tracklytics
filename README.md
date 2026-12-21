@@ -156,7 +156,7 @@ signal.
 | Step | Status |
 |---|---|
 | `sql/01` … `sql/05` | **Run on Snowflake** (2026-12-20) with `scripts/run_sql.py`; every result is in `outputs/`. |
-| `sql/06` dashboard deploy | **Run**: app created as `TRACKLYTICS.ANALYTICS.TRACKLYTICS_DASHBOARD`. |
+| `sql/06` dashboard deploy | **Run**: app created as `TRACKLYTICS.ANALYTICS.TRACKLYTICS_DASHBOARD` (warehouse runtime). **Not yet seen working:** on 2026-12-20 the Snowsight page stayed on "Starting…" for several minutes across three deploys, so no screenshot yet. The same code rendered without errors locally in Streamlit's test harness. |
 | Not done | Re-running with popularity = 0 rows kept (see Limitations in FINDINGS.md). |
 
 ## Tools
