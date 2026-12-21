@@ -2,7 +2,7 @@
 Run the Tracklytics SQL files in order and save every result to outputs/.
 
 Usage
-    python scripts/run_sql.py                    # run sql/01 ... sql/05 in order
+    python scripts/run_sql.py                    # run sql/01 ... sql/07 in order
     python scripts/run_sql.py 03_explore.sql     # run only the files you name
     python scripts/run_sql.py --dry-run          # list the statements without connecting
 
@@ -190,22 +190,22 @@ def read_output(name):
 def print_headlines():
     """Print the key numbers straight from outputs/, if those files exist."""
     quality = {row["metric"]: row["value"] for row in read_output("data_quality")}
+    leaderboard = read_output("driver_leaderboard")
     metrics = read_output("model_metrics")
-    top3 = read_output("feature_importance_top3")
-    verdict = read_output("verdict")
-    if not (quality or metrics or verdict):
+    importance = read_output("feature_importance")
+    if not (quality or leaderboard or metrics):
         return
     print("\n== Headline numbers (from outputs/)")
     for key in ["rows_in", "total_duplicate_rows_removed", "rows_out_clean_tracks", "hit_cutoff_popularity"]:
         if key in quality:
             print(f"  {key}: {quality[key]}")
+    for row in leaderboard[:5]:
+        print(f"  driver #{row['rank']}: {row['factor']} share_explained={row['share_explained']}")
     for row in metrics:
-        print(f"  {row['model_name']}: accuracy={row['accuracy']} baseline={row['baseline_accuracy']} "
-              f"precision={row['precision_hit']} recall={row['recall_hit']} f1={row['f1_hit']} auc={row['auc']}")
-    for row in top3:
-        print(f"  top feature ({row['model_name']}): #{row['feature_rank']} {row['feature']} score={row['score']}")
-    for row in verdict:
-        print(f"  verdict: {row['verdict']} ({row['checks_passed']} of 3 checks passed)")
+        print(f"  {row['model_name']}: accuracy={row['accuracy']} precision={row['precision_hit']} "
+              f"recall={row['recall_hit']} auc={row['auc']}")
+    for row in importance[:3]:
+        print(f"  model feature #{row['feature_rank']}: {row['feature']} score={row['score']}")
 
 
 def main():

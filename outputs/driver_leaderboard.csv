@@ -1,0 +1,17 @@
+RANK,FACTOR,FACTOR_GROUP,LEVELS_IN_TRAIN,TEST_TRACKS,LEVEL_SEEN_SHARE,SHARE_EXPLAINED
+1,genre,Genre,113,16281,1.0000,0.4486
+2,artist,Who made it,25562,16281,0.7137,0.4307
+3,instrumentalness,Sound,10,16281,1.0000,0.0415
+4,duration_min,Sound,10,16281,1.0000,0.0312
+5,acousticness,Sound,10,16281,1.0000,0.0282
+6,energy,Sound,10,16281,1.0000,0.0228
+7,danceability,Sound,10,16281,1.0000,0.0095
+8,loudness,Sound,10,16281,1.0000,0.0088
+9,valence,Sound,10,16281,1.0000,0.007
+10,speechiness,Sound,10,16281,1.0000,0.0048
+11,liveness,Sound,10,16281,1.0000,0.0044
+12,time_signature,Music theory,5,16281,1.0000,0.0038
+13,explicit_lyrics,Lyrics,2,16281,1.0000,0.0031
+14,tempo,Sound,10,16281,1.0000,0.0023
+15,musical_key,Music theory,12,16281,1.0000,0.0
+16,mode,Music theory,2,16281,1.0000,-0.0001

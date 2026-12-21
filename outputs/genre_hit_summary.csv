@@ -1,0 +1,12 @@
+FEATURE,GENRES_TESTED,GENRES_HITS_HIGHER,GENRES_HITS_LOWER,SHARE_HITS_HIGHER,MEDIAN_GAP_IN_SD,SIGN_TEST_Z,PATTERN
+speechiness,114,31,83,0.2719,-0.051,-4.87,hits lower in most genres
+loudness,114,82,32,0.7193,0.075,4.68,hits higher in most genres
+liveness,114,35,79,0.3070,-0.102,-4.12,hits lower in most genres
+instrumentalness,114,41,73,0.3596,-0.082,-3.0,hits lower in most genres
+acousticness,114,47,67,0.4123,-0.039,-1.87,no consistent pattern
+danceability,114,66,48,0.5789,0.068,1.69,no consistent pattern
+duration_min,114,48,66,0.4211,-0.037,-1.69,no consistent pattern
+explicit_share,105,58,47,0.5524,0.041,1.07,no consistent pattern
+valence,114,62,52,0.5439,0.027,0.94,no consistent pattern
+tempo,114,58,56,0.5088,0.002,0.19,no consistent pattern
+energy,114,56,58,0.4912,-0.007,-0.19,no consistent pattern
