@@ -11,7 +11,7 @@
 --   treated as categories rather than numbers).
 -- Not used (on purpose):
 --   popularity, popularity_pct_rank  -> they define IS_HIT (target leakage)
---   artists      -> about 30,000 different names; the model would mostly learn
+--   artists      -> tens of thousands of different names; the model would mostly learn
 --                   names. Artist is measured on its own in 04 instead.
 --   track_id, track_name, album_name -> IDs and free text
 --   genre_count  -> a property of how the dataset was collected

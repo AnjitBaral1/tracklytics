@@ -32,6 +32,14 @@ SELECT
     (SELECT COUNT(DISTINCT track_genre) FROM TRACKS_BY_GENRE) AS genres_total,
     (SELECT COUNT(*) FROM GENRE_STATS)                        AS genres_with_100_plus_tracks;
 
+-- CLEAN_TRACKS keeps one genre per track. Does any genre lose all its tracks
+-- that way (because all of them are also listed under another genre)?
+-- output: genres_missing_from_clean_tracks
+SELECT DISTINCT track_genre
+FROM TRACKS_BY_GENRE
+WHERE track_genre NOT IN (SELECT track_genre FROM CLEAN_TRACKS)
+ORDER BY track_genre;
+
 -- output: genre_top15_by_popularity
 SELECT *
 FROM GENRE_STATS

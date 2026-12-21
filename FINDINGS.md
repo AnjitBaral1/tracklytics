@@ -1,15 +1,18 @@
 # Tracklytics findings
 
-**Question:** What makes a Spotify track popular: how it sounds, or what genre it's in?
+**Question:** What makes some Spotify tracks more popular than others?
 
-**Hypothesis:** Sound matters more. High-energy, danceable tracks are more popular regardless of
-genre, because algorithmic playlists and short-form video favour upbeat songs.
-
-**Verdict: NOT SUPPORTED** (0 of 3 checks passed, `outputs/verdict.csv`).
+**Short answer:** Mostly *which genre it is in* and *who made it*. Each of those alone explains
+over 40% of the variation in popularity on songs the analysis had not seen. No single sound
+feature explains more than about 4%. Inside a genre, the most popular tracks tend to be a little
+louder and a little less wordy, live-sounding and instrumental than the rest, but those
+differences are small.
 
 Every number below is copied from a file in `outputs/`, produced by running
-`python scripts/run_sql.py` on Snowflake. Long decimals are rounded to 4 places. The pass/fail
-thresholds were fixed before any data was run (`sql/05_classification_model.sql`, section 6).
+`python scripts/run_sql.py` on Snowflake. Long decimals are rounded.
+
+> This is the second version of the project. The first asked "sound or genre?" and tested the
+> hypothesis that sound matters more (it was not supported). That version is in the git history.
 
 ---
 
@@ -19,121 +22,156 @@ thresholds were fixed before any data was run (`sql/05_classification_model.sql`
 |---|---|---|
 | Rows loaded | 114,000 (0 load errors) | `data_quality.csv` `rows_in`; `copy_into_result.csv` |
 | Genres in the file | 114, exactly 1,000 rows each | `raw_genre_summary.csv` |
-| Rows dropped: missing key field | 1 | `data_quality.csv` `dropped_missing_key_field` |
-| Rows dropped: popularity = 0 | 16,019 | `data_quality.csv` `dropped_popularity_zero` |
-| Duplicate (track_id, genre) rows removed | 274 | `data_quality.csv` `duplicate_track_genre_rows_removed` |
-| Extra genre rows collapsed (same track, other genre) | 17,313 | `data_quality.csv` `extra_genre_rows_collapsed` |
+| Rows dropped: missing key field | 1 | `data_quality.csv` |
+| Rows dropped: popularity = 0 | 16,019 | `data_quality.csv` |
 | **Total duplicate rows removed** | **17,587** | `data_quality.csv` `total_duplicate_rows_removed` |
-| Rows in TRACKS_BY_GENRE | 97,706 | `data_quality.csv` `rows_out_tracks_by_genre` |
+| Rows in TRACKS_BY_GENRE (one per track and genre) | 97,706 | `data_quality.csv` |
 | **Unique tracks analysed (CLEAN_TRACKS)** | **80,393** | `data_quality.csv` `rows_out_clean_tracks` |
-| **Hit cutoff** | **popularity ≥ 55** (highest non-hit: 54) | `hit_cutoff.csv` |
+| **Hit cutoff** | **popularity ≥ 55** (top 20%) | `hit_cutoff.csv` |
 | Hits / actual hit rate | 15,340 tracks / 0.1908 | `hit_cutoff.csv` |
-
-Notes on the raw file (`raw_duplicates.csv`, `raw_exact_duplicates.csv`): 89,741 distinct
-track IDs in 114,000 rows; 450 rows were exact copies of another row. The Kaggle page describes
-125 genres, but the file contains 114.
+| Train / test split (by song) | 64,112 / 16,281 tracks | `split_check.csv` |
 
 **Decisions**
 
-- **popularity = 0 was dropped** (16,019 rows, the single biggest cleaning step). Spotify gives 0
-  to tracks with (almost) no recent plays, which often means an old duplicate upload or a removed
-  track. `outputs/popularity_zero_by_genre.csv` shows how unevenly this falls across genres. This
-  decision shapes every result below; rerunning with these rows kept is a sensible check.
-- **One row per track for the models.** `TRACKS_BY_GENRE` keeps every genre a track is listed
-  under; `CLEAN_TRACKS` keeps one. 67,752 tracks appear under exactly one genre; the rest appear
-  under 2 to 9 (`genre_count_distribution.csv`).
-- **IS_HIT** = top 20% by `PERCENT_RANK`. Because of ties at 55, the real hit rate is 0.1908.
+- **popularity = 0 was dropped** (16,019 rows). Spotify gives 0 to tracks with (almost) no recent
+  plays, which often means an old duplicate upload or a removed track. It falls very unevenly:
+  jazz lost 681 of its 1,000 rows (`popularity_zero_by_genre.csv`).
+- **One row per track** in `CLEAN_TRACKS`. 67,752 tracks are listed under one genre; the rest
+  under 2 to 9 (`genre_count_distribution.csv`). Each keeps its alphabetically first genre, so
+  `songwriter` has no tracks left in `CLEAN_TRACKS` (all of them are also listed as
+  `singer-songwriter`; `genres_missing_from_clean_tracks.csv`). The within-genre test (section 4)
+  uses all 114 genres.
+- **Train/test split by song, not by track ID.** The same song released twice (for example as a
+  single and on an album) has two track IDs; hashing the track name + artists keeps both copies
+  on the same side, so no test song is "seen" through its twin.
 
-## 2. What hits look like (exploration)
+## 2. First look: hits vs non-hits
 
-From `features_hits_vs_non_hits.csv` (differences in standard deviations, hits minus non-hits):
+From `features_hits_vs_non_hits.csv` (hits minus non-hits, in standard deviations):
 
-- The biggest differences are **instrumentalness (-0.2882)** and **liveness (-0.2415)**: hits are
-  less instrumental and sound less "live". Danceability is next (+0.1689).
-- **Energy is slightly *lower* for hits** (-0.0627), the opposite of the hypothesis.
-- No single feature has a strong correlation with popularity. The strongest is instrumentalness
-  (r = -0.1941, r² = 0.0377); energy is r = -0.0351 (`feature_correlations.csv`).
+- The biggest differences are **instrumentalness (-0.29)** and **liveness (-0.24)**: hits are
+  less instrumental and sound less "live". Danceability is next (+0.17).
+- Energy is slightly lower for hits (-0.06) and valence (mood) barely differs (+0.01).
 - Explicit tracks have a higher hit rate than non-explicit ones: 0.2770 vs 0.1827
   (`explicit_vs_non_explicit.csv`).
+- Genres differ enormously. 94% of pop-film tracks are hits, against 0% of iranian, romance,
+  grindcore and tango tracks (`genre_top15_by_popularity.csv`, `genre_bottom15_by_popularity.csv`).
 
-## 3. Within-genre test (does the pattern hold inside each genre?)
+These comparisons mix genres together, which sections 3 and 4 deal with.
 
-Inside each of the 114 genres, tracks above the genre's median were compared with tracks below
-it. If a feature had no effect, the "high" half would win in about half the genres by chance.
+## 3. Which single factor tells you the most? (`sql/04_popularity_drivers.sql`)
 
-| Feature split | Genres where the high half was more popular | Share | Median gap (popularity points) |
+**Method.** For each factor, the average popularity of every value (every artist, every genre,
+every tenth of danceability, …) was learned from the 80% training songs. Those averages were then
+used to guess the popularity of the 20% test songs. The score is how much of the variation in
+popularity the guesses explain (R² on unseen songs: 0 = no better than guessing the average).
+Scoring on unseen songs stops factors with many values, like artist, from looking good just by
+memorising.
+
+| Rank | Factor | Kind | Share of popularity explained |
 |---|---|---|---|
-| Energy | 48 of 114 | 0.4211 | -0.53 |
-| Danceability | 70 of 114 | 0.6140 | +0.33 |
-| **Energy + danceability** | **52 of 114** | **0.4561** | **-0.11** |
+| 1 | **Genre** | Genre | **0.4486** |
+| 2 | **Artist** | Who made it | **0.4307** |
+| 3 | Instrumentalness | Sound | 0.0415 |
+| 4 | Duration | Sound | 0.0312 |
+| 5 | Acousticness | Sound | 0.0282 |
+| 6 | Energy | Sound | 0.0228 |
+| 7 | Danceability | Sound | 0.0095 |
+| 8 | Loudness | Sound | 0.0088 |
+| 9 | Valence (mood) | Sound | 0.0070 |
+| 10 | Speechiness | Sound | 0.0048 |
+| 11 | Liveness | Sound | 0.0044 |
+| 12 | Time signature | Music theory | 0.0038 |
+| 13 | Explicit lyrics | Lyrics | 0.0031 |
+| 14 | Tempo | Sound | 0.0023 |
+| 15 | Musical key | Music theory | 0.0000 |
+| 16 | Mode (major/minor) | Music theory | -0.0001 |
 
-Source: `within_genre_summary.csv` (per genre: `within_genre_by_genre.csv`).
-High energy was *less* popular in most genres. Danceability alone leans the hypothesis's way, but
-by a third of a popularity point and below the two-thirds bar. Together they look like chance.
+Source: `driver_leaderboard.csv`.
 
-## 4. Variance explained: genre vs sound
+**Artist, looked at more closely.** Artist can only help when the artist has other songs in the
+training set. That was true for 71% of test songs (`level_seen_share` 0.7137); the rest were
+guessed with the overall average. On just those 11,620 songs, artist explains **0.6094** and genre
+**0.4723** (`artist_seen_only.csv`). So when the artist is known, *who made the song* is the
+strongest single clue in this data.
 
-| Grouping | Groups | Share of popularity variance explained | Chance level |
-|---|---|---|---|
-| **Genre label** | 114 | **0.3788** | 0.0012 |
-| Sound: 6 features, 3 levels each | 707 | 0.0745 | 0.0072 |
-| Sound: energy × danceability × valence, 5 levels each | 125 | 0.0383 | 0.0013 |
+## 4. Inside the same genre, what do the top tracks share? (`sql/05_within_genre_hits.sql`)
 
-Source: `variance_explained.csv`. Knowing a track's genre explains far more of the variation in
-popularity than the comparable sound grouping (0.3788 vs 0.0383), and still far more than the
-richer 6-feature grouping (0.0745). The best single feature as a straight line is
-instrumentalness, r² = 0.0377 (`best_single_feature_r2.csv`).
+**Method.** In each genre, the top 20% by popularity were compared with the rest of that genre,
+feature by feature. If a feature had nothing to do with popularity, the top tracks would have
+more of it in about half the genres. A sign test says whether the split is more uneven than
+chance would give (|z| ≥ 1.96, under a 5% chance).
 
-## 5. Classification models (test set: 16,000 tracks never seen in training)
+All 114 genres were tested; each had between 62 and 198 top tracks
+(`genre_hit_sample_check.csv`). Explicit lyrics were compared in 105 genres: the other 9
+(for example children, classical and sleep) have no explicit tracks at all (`genre_hit_gaps.csv`).
 
-| Model | Accuracy | vs baseline | Precision (hit) | Recall (hit) | F1 (hit) | AUC |
-|---|---|---|---|---|---|---|
-| Always "not a hit" (baseline) | 0.8085 | — | — | 0.0000 | — | 0.5000 |
-| SOUND_MODEL | 0.8089 | +0.0004 | 0.5232 | 0.0258 | 0.0491 | 0.7131 |
-| **SOUND_GENRE_MODEL** | **0.8562** | **+0.0477** | **0.6949** | **0.4439** | **0.5417** | **0.8867** |
+| Feature | Genres where top tracks have more | z | Pattern | Typical gap (SD) |
+|---|---|---|---|---|
+| Loudness | 82 of 114 | 4.68 | **louder** in most genres | 0.075 |
+| Speechiness | 31 of 114 | -4.87 | **less spoken word** in most genres | -0.051 |
+| Liveness | 35 of 114 | -4.12 | **less live-sounding** in most genres | -0.102 |
+| Instrumentalness | 41 of 114 | -3.00 | **less instrumental** in most genres | -0.082 |
+| Acousticness | 47 of 114 | -1.87 | no consistent pattern | -0.039 |
+| Danceability | 66 of 114 | 1.69 | no consistent pattern | 0.068 |
+| Duration | 48 of 114 | -1.69 | no consistent pattern | -0.037 |
+| Explicit lyrics | 58 of 105 | 1.07 | no consistent pattern | 0.041 |
+| Valence (mood) | 62 of 114 | 0.94 | no consistent pattern | 0.027 |
+| Tempo | 58 of 114 | 0.19 | no consistent pattern | 0.002 |
+| Energy | 56 of 114 | -0.19 | no consistent pattern | -0.007 |
 
-Source: `model_metrics.csv` (train/test split and hit rates: `split_check.csv`).
+Source: `genre_hit_summary.csv` (per genre: `genre_hit_gaps.csv`). "Typical gap" is the median
+over genres of (top-track average − rest average) ÷ the genre's standard deviation; about 0.2 is
+usually called a small effect.
 
-- The **sound-only model barely beats always guessing "not a hit"** (+0.0004 accuracy). It found
-  79 of the 3,064 real hits (recall 0.0258). Its AUC of 0.7131 shows sound carries *some* signal
-  for ranking tracks, just not enough to call hits.
-- **Adding genre** lifts recall to 0.4439, F1 from 0.0491 to 0.5417 and AUC by 0.1736.
+**Reading it.** Within a genre, the most popular tracks lean polished and studio-made: a bit
+louder, with fewer spoken words, less of a live feel and more vocals. These patterns are
+consistent but small, all well under 0.2 standard deviations. Energy, tempo and mood show no
+pattern once genre is held fixed. Explicit tracks' higher hit rate overall (section 2) does not
+hold consistently inside genres, which suggests it mostly reflects which genres have explicit
+lyrics.
 
-**Top 3 features** (`feature_importance_top3.csv`, Snowflake's importance score)
+## 5. Putting it together: one model (`sql/06_prediction_model.sql`)
 
-| Rank | SOUND_MODEL | SOUND_GENRE_MODEL |
-|---|---|---|
-| 1 | duration_min (0.1277) | **track_genre (0.2767)** |
-| 2 | acousticness (0.1140) | duration_min (0.1047) |
-| 3 | loudness (0.0977) | speechiness (0.0783) |
+A `SNOWFLAKE.ML.CLASSIFICATION` model was trained on the training songs with genre, explicit
+lyrics and every audio feature (not the artist name: the training songs alone have 25,562 different
+artist credits (`driver_leaderboard.csv`), which a model would mostly memorise). It was tested on the 16,281 test songs.
 
-Energy and danceability are not in either model's top 3.
+| Model | Accuracy | Precision (hit) | Recall (hit) | F1 | AUC |
+|---|---|---|---|---|---|
+| Baseline (always "not a hit") | 0.8036 | – | 0.0000 | – | 0.5000 |
+| **HIT_MODEL** | **0.8549** | **0.7075** | **0.4448** | **0.5462** | **0.8870** |
 
-## 6. Verdict: NOT SUPPORTED
+Source: `model_metrics.csv`. In words: the model found 44% of the real hits, 71% of the tracks
+it called hits really were hits, and it ranks a random hit above a random non-hit 89% of the time.
 
-| Check | Result | Passed? |
-|---|---|---|
-| 1. Energetic + danceable half more popular in ≥ 2/3 of genres | 52 of 114 (0.4561) | No |
-| 2. Sound buckets explain more variance than genre | 0.0383 vs 0.3788 | No |
-| 3. Sound model AUC > 0.60 and genre adds < 0.02 AUC | 0.7131; genre adds 0.1736 | No |
+What it relies on most (`feature_importance.csv`): **track genre (0.2747)**, far ahead of
+duration (0.0947), loudness (0.0720), valence (0.0690) and energy (0.0680). Explicit lyrics
+(0.0137), mode (0.0053) and time signature (0.0033) matter least.
 
-In this dataset, genre matters far more than sound. High-energy, danceable tracks are **not**
-more popular across genres: within genres, high energy was less popular more often than not,
-and danceability's edge was small. Genre labels explain 0.3788 of the variation in popularity
-against 0.0383 for comparable sound information, and adding genre turns a model that barely beats
-guessing (recall 0.0258) into one that finds a large share of hits (recall 0.4439).
+## 6. Conclusion
+
+In this dataset, a track's popularity is mostly about **context**, not **sound**: which genre it
+belongs to and which artist made it each explain over 40% of the variation on unseen songs, while
+the best single sound feature explains about 4%. Inside a genre, popular tracks are slightly
+louder and less spoken, live-sounding or instrumental, but those differences are small.
+High-energy, upbeat or fast tracks are not more popular once genre is taken into account.
 
 ## 7. Limitations
 
-- **Spotify's popularity score is not "how good" or "how loved".** It is computed from recent
-  play counts, so it rewards recency: an older classic can score lower than a new release.
-- **The dataset is a snapshot.** Popularity was captured once; it changes daily.
-- **Genre labels come from the dataset author**, who collected 1,000 tracks per genre by searching
-  genres. That sampling is not how music is streamed, and genre may partly stand in for *when*
-  and *where* tracks were collected. For the models each track keeps only its alphabetically
-  first genre.
+- **Patterns, not causes.** Genre and artist go with popularity; this data cannot show that
+  changing them would change it, or *why* they matter.
+- **Genre stands for more than style.** A genre's popularity also reflects its audience size,
+  language and market. Pop-film (Indian film music) has a 94% hit rate, which most likely reflects
+  a very large audience rather than how the songs sound.
+- **The dataset was sampled by genre.** The author collected 1,000 tracks per genre by searching,
+  so part of genre's effect may come from how tracks were chosen in each genre.
+- **Artist may be slightly flattered.** The split keeps exact repeats of a song together, but a
+  re-titled version (for example "– Remastered") by the same artist could still be on the other
+  side.
+- **Spotify's popularity score rewards recent plays**, and the dataset is a one-time snapshot.
 - **Dropping popularity = 0 matters.** 16,019 rows were removed; results with them kept were not
   tested.
-- **Correlation, not cause.** This data cannot show *why* genre matters, e.g. whether playlists,
-  audience size or the dataset's sampling is responsible.
+- **Genres overlap.** A track can be listed under several genres, so the 114 within-genre
+  comparisons are not fully independent; the sign test treats them as if they were.
 - **Audio features are Spotify's own estimates**, not measurements of the audio.
