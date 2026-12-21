@@ -1,0 +1,26 @@
+# --- Secrets: never commit credentials ---
+.env
+.env.*
+!.env.example
+*.p8
+*.pem
+*.key
+rsa_key*
+.snowflake/
+connections.toml
+config.toml
+
+# --- Data: download dataset.csv yourself (see README) ---
+data/*
+!data/.gitkeep
+
+# --- Python ---
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# --- OS / editors ---
+.DS_Store
+.vscode/
+.idea/

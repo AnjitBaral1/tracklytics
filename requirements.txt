@@ -1,0 +1,3 @@
+# Used by scripts/run_sql.py. The dashboard runs inside Snowflake (Streamlit in Snowflake)
+# and does not need anything installed locally.
+snowflake-connector-python==4.5.0
