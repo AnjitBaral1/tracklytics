@@ -13,7 +13,7 @@ by how much it tells you about popularity, and reports whatever comes out on top
 > slightly louder and less spoken, live-sounding or instrumental. Details in
 > [FINDINGS.md](FINDINGS.md).
 
-![Dashboard screenshot](docs/dashboard.png)
+![Tracklytics dashboard: genre and artist explain far more of a track's popularity than any sound feature](docs/screenshots/01_headline_and_drivers.png)
 
 ---
 
@@ -153,6 +153,21 @@ Full write-up: **[FINDINGS.md](FINDINGS.md)**.
 | Hit model vs baseline accuracy | 0.8549 vs 0.8036 (recall 0.4448, precision 0.7075, AUC 0.8870) | `model_metrics.csv` |
 | Model's most important feature | track_genre | `feature_importance.csv` |
 
+## More of the dashboard
+
+**Inside each genre:** top tracks are louder in most genres, and less spoken, live-sounding or
+instrumental.
+
+![Share of genres where top tracks have more of each feature](docs/screenshots/02_inside_each_genre.png)
+
+**Genres with the highest hit rate:**
+
+![Top 20 genres by share of tracks that are hits](docs/screenshots/03_genre_hit_rate.png)
+
+**The hit model:** genre matters far more to it than anything else.
+
+![Hit model results and feature importance](docs/screenshots/04_hit_model.png)
+
 ## What has and has not been run
 
 | Step | Status |
@@ -179,6 +194,6 @@ tracklytics/
 ├── scripts/        run_sql.py
 ├── outputs/        query results as CSV (committed)
 ├── app/            streamlit_app.py, environment.yml
-├── docs/           dashboard.png
+├── docs/           dashboard screenshots
 └── data/           dataset.csv goes here (gitignored)
 ```
